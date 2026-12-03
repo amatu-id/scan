@@ -1287,14 +1287,20 @@ function defName() {
   return 'Scan ' + d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
 }
 function newDoc() { const t = Date.now(); return { id: uid(), name: defName(), created: t, updated: t, pages: [] }; }
-const saveTimers = new Map();
+const saveTimers = new Map(), saveRuns = new Map();
 function saveDoc(doc, now) {
   doc.updated = Date.now();
   clearTimeout(saveTimers.get(doc.id));
-  const run = () => { saveTimers.delete(doc.id); return DB.put('docs', JSON.parse(JSON.stringify(doc))); };
+  const run = () => { saveTimers.delete(doc.id); saveRuns.delete(doc.id); return DB.put('docs', JSON.parse(JSON.stringify(doc))); };
   if (now) return run();
+  saveRuns.set(doc.id, run);
   saveTimers.set(doc.id, setTimeout(run, 400));
 }
+// waiting saves are written right away when the page is hidden or closed (nothing is written if none waits)
+function flushSaves() { for (const [id, run] of [...saveRuns]) { clearTimeout(saveTimers.get(id)); run(); } }
+addEventListener('pagehide', flushSaves);
+addEventListener('beforeunload', flushSaves);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaves(); });
 function commitPage(item, doc) {
   const p = { id: uid(), w: item.w, h: item.h, quad: item.quad.map(q => [+q[0].toFixed(2), +q[1].toFixed(2)]), rot: 0, filter: PREF.filter || 'magic', adj: { br: 0, ct: 0, sh: 0, th: 0, dt: 0, dn: 0, wb: 0 }, ann: [], thumb: '' };
   srcCache.set(p.id, item.data); blobMem.set(p.id, item.blob);
